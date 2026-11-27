@@ -6,6 +6,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import AnalysisHistory from '../models/AnalysisHistory.js';
 import { logAIUsage } from '../utils/aiUsageLogger.js';
 import { sendEmail } from '../utils/emails.js';
+import { inspectResumeDocument, verifyAndMergeATSCheck } from '../utils/atsAnalyzer.js';
 
 // ✅ RATE LIMITING
 const rateLimitStore = new Map();
@@ -38,6 +39,8 @@ export const generateContentWithRetry = async (prompt, modelName = 'gemini-2.5-f
     const result = await model.generateContent(prompt);
     return await result.response;
   } catch (error) {
+    console.error(`⚠️ Gemini model "${modelName}" error:`, error.message);
+    
     const isRateLimit = error.message?.includes('429') || 
                        error.message?.includes('quota') || 
                        error.message?.includes('exceeded') || 
@@ -47,6 +50,12 @@ export const generateContentWithRetry = async (prompt, modelName = 'gemini-2.5-f
                                  error.message?.includes('Service Unavailable') ||
                                  error.message?.includes('high demand') ||
                                  error.message?.includes('overloaded');
+
+    const isModelNotFound = error.message?.includes('not found') ||
+                            error.message?.includes('404') ||
+                            error.message?.includes('is not supported') ||
+                            error.message?.includes('not available') ||
+                            error.message?.includes('INVALID_ARGUMENT');
     
     // ✅ Rotation for rate limits
     if (isRateLimit && keys.length > 1 && retries < keys.length) {
@@ -71,15 +80,16 @@ export const generateContentWithRetry = async (prompt, modelName = 'gemini-2.5-f
       return generateContentWithRetry(prompt, modelName, retries + 1);
     }
 
-    // ✅ Self-healing cascading model fallback
-    if (modelName === 'gemini-2.5-flash') {
-      console.warn(`⚠️ Gemini 2.5 Flash failed (or experiencing high demand). Falling back to Gemini 3.5 Flash...`);
-      return generateContentWithRetry(prompt, 'gemini-3.5-flash', 0);
-    }
+    // ✅ Self-healing cascading model fallback (verified working models)
+    const fallbackChain = {
+      'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+      'gemini-3.5-flash-lite': 'gemini-3.8-flash',
+    };
 
-    if (modelName === 'gemini-3.5-flash') {
-      console.warn(`⚠️ Gemini 3.5 Flash failed. Falling back to Gemini 3.1-flash-lite...`);
-      return generateContentWithRetry(prompt, 'gemini-3.1-flash-lite', 0);
+    if (fallbackChain[modelName]) {
+      const nextModel = fallbackChain[modelName];
+      console.warn(`⚠️ "${modelName}" failed. Falling back to "${nextModel}"...`);
+      return generateContentWithRetry(prompt, nextModel, 0);
     }
     
     // ✅ Throw clean error for frontend
@@ -110,8 +120,10 @@ export const analyzeResume = async (req, res) => {
     if (req.file.size > 5 * 1024 * 1024) return res.status(413).json({ success: false, error: 'File too large' });
 
     let analysis;
+    let extractedResumeText = '';
     const ext = req.file.originalname ? req.file.originalname.split('.').pop().toLowerCase() : '';
     const isPDF = req.file.mimetype === 'application/pdf' || ext === 'pdf';
+    const isDOCX = req.file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || ext === 'docx';
 
     if (isPDF) {
       // ✅ Use Gemini's native PDF processing
@@ -125,6 +137,11 @@ export const analyzeResume = async (req, res) => {
         };
 
         const prompt = `You are an expert ATS optimizer. Analyze the attached resume PDF for role: "${targetRole}". ${jobDescription ? `Job Description:\n${jobDescription}\n` : ''}
+CRITICAL RULES FOR "correctedResume":
+- "correctedResume" MUST be the complete, ready-to-submit version of the user's exact uploaded resume. Keep their exact name, contact details, links, section order, companies, job titles, dates, projects, and education intact.
+- ONLY replace/upgrade the weak bullet points, grammar, action verbs, and missing ATS keywords directly in place inside their resume. Do NOT invent fake experience, do NOT omit existing sections, and do NOT add brackets/placeholders or commentary.
+- STRICT PLAIN TEXT ONLY: Do NOT use ANY markdown symbols, asterisks/stars (*, **, ***), hashtags (#, ##, ###), or backticks anywhere in "correctedResume". Use ALL CAPS for section headings (e.g., SUMMARY, EXPERIENCE, SKILLS, EDUCATION) and "• " for bullet points.
+
 Return ONLY valid JSON: { "score": number, "atsScore": number, "keywordScore": number, "formattingScore": number, "overallScore": number, "strengths": [], "weaknesses": [], "missingSkills": [], "missingKeywords": [], "improvements": [], "detectedSkills": [], "experienceLevel": "string", "correctedResume": "string", "roadmap": [], "issues": [], "atsCheck": { "overallScore": number, "keywordMatch": { "matchedKeywords": [], "missingKeywords": [] }, "formatting": { "hasTables": boolean, "hasGraphics": boolean, "hasColumns": boolean, "usesStandardHeadings": boolean, "fontCompatibility": "string", "issues": [] }, "recommendations": [] } }`;
 
         const response = await generateContentWithRetry([prompt, pdfPart], 'gemini-2.5-flash');
@@ -164,6 +181,7 @@ Return ONLY valid JSON: { "score": number, "atsScore": number, "keywordScore": n
         if (!extractedText || extractedText.trim().length === 0) {
           return res.status(400).json({ success: false, error: 'Could not extract text from file' });
         }
+        extractedResumeText = extractedText;
       } catch (parseError) {
         console.error('FILE PARSING ERROR:', parseError);
         return res.status(500).json({ success: false, error: `Failed to parse file: ${parseError.message}` });
@@ -171,8 +189,13 @@ Return ONLY valid JSON: { "score": number, "atsScore": number, "keywordScore": n
 
       try {
         const prompt = `You are an expert ATS optimizer. Analyze resume for role: "${targetRole}". ${jobDescription ? `Job Description:\n${jobDescription}\n` : ''}
+CRITICAL RULES FOR "correctedResume":
+- "correctedResume" MUST be the complete, ready-to-submit version of the user's exact uploaded resume. Keep their exact name, contact details, links, section order, companies, job titles, dates, projects, and education intact.
+- ONLY replace/upgrade the weak bullet points, grammar, action verbs, and missing ATS keywords directly in place inside their resume. Do NOT invent fake experience, do NOT omit existing sections, and do NOT add brackets/placeholders or commentary.
+- STRICT PLAIN TEXT ONLY: Do NOT use ANY markdown symbols, asterisks/stars (*, **, ***), hashtags (#, ##, ###), or backticks anywhere in "correctedResume". Use ALL CAPS for section headings (e.g., SUMMARY, EXPERIENCE, SKILLS, EDUCATION) and "• " for bullet points.
+
 Return ONLY valid JSON: { "score": number, "atsScore": number, "keywordScore": number, "formattingScore": number, "overallScore": number, "strengths": [], "weaknesses": [], "missingSkills": [], "missingKeywords": [], "improvements": [], "detectedSkills": [], "experienceLevel": "string", "correctedResume": "string", "roadmap": [], "issues": [], "atsCheck": { "overallScore": number, "keywordMatch": { "matchedKeywords": [], "missingKeywords": [] }, "formatting": { "hasTables": boolean, "hasGraphics": boolean, "hasColumns": boolean, "usesStandardHeadings": boolean, "fontCompatibility": "string", "issues": [] }, "recommendations": [] } }
-Resume Text: ${extractedText.substring(0, 4000)}`;
+Resume Text: ${extractedText.substring(0, 8000)}`;
         
         const response = await generateContentWithRetry(prompt, 'gemini-2.5-flash');
         const text = response.text();
@@ -212,6 +235,19 @@ Resume Text: ${extractedText.substring(0, 4000)}`;
         return String(item);
       });
     };
+
+    // ✅ Strip any stray markdown/asterisks from correctedResume so it's ready to download as PDF directly
+    if (typeof analysis.correctedResume === 'string') {
+      analysis.correctedResume = analysis.correctedResume
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/^\s*[\*\-]\s+/gm, '• ')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/\*+/g, '')
+        .replace(/`+/g, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
 
     analysis.strengths = sanitizeStringArray(analysis.strengths);
     analysis.weaknesses = sanitizeStringArray(analysis.weaknesses);
@@ -256,6 +292,33 @@ Resume Text: ${extractedText.substring(0, 4000)}`;
         },
         recommendations: []
       };
+    }
+
+    // ✅ Run deterministic PDF/DOCX structure & keyword verification
+    const docInspection = await inspectResumeDocument(req.file.buffer, {
+      isPDF,
+      isDOCX,
+      extractedText: extractedResumeText
+    });
+
+    const mergedATS = verifyAndMergeATSCheck({
+      aiAtsCheck: analysis.atsCheck,
+      resumeText: docInspection.text || extractedResumeText,
+      jobDescription,
+      docInspection
+    });
+
+    analysis.atsCheck = {
+      overallScore: mergedATS.overallScore,
+      keywordMatch: mergedATS.keywordMatch,
+      formatting: mergedATS.formatting,
+      recommendations: mergedATS.recommendations
+    };
+    analysis.atsScore = mergedATS.overallScore;
+    analysis.keywordScore = mergedATS.keywordScore;
+    analysis.formattingScore = mergedATS.formattingScore;
+    if (mergedATS.keywordMatch.missingKeywords.length > 0) {
+      analysis.missingKeywords = mergedATS.keywordMatch.missingKeywords;
     }
 
     // ✅ Sanitize roadmap array to match Mongoose schema
@@ -884,9 +947,16 @@ Generated by Shortlisted AI • ${process.env.FRONTEND_URL || 'https://shortlist
     
   } catch (error) {
     console.error('❌ Email send failed:', error.message);
+    const isAuthError =
+      error.message?.includes('535') ||
+      error.message?.includes('BadCredentials') ||
+      error.message?.includes('Invalid login');
+
     res.status(500).json({ 
       success: false, 
-      error: error.message || 'Failed to send email. Please check server logs.' 
+      error: isAuthError
+        ? 'Email authentication failed: Gmail rejected EMAIL_USER/EMAIL_PASS. Update EMAIL_PASS in server/.env with a fresh 16-character Gmail App Password.'
+        : (error.message || 'Failed to send email. Please check server logs.')
     });
   }
 };
@@ -1043,11 +1113,68 @@ export const exportATSReport = async (req, res) => {
   }
 };
 
+/**
+ * Generate resume-aware, difficulty-spiraled, spontaneous interview questions.
+ */
+export const generateInterviewQuestions = async (req, res) => {
+  try {
+    const {
+      resumeText = '',
+      targetRole = 'Software Engineer',
+      dreamCompany = '',
+      experienceLevel = 'mid',
+      jobDescription = '',
+      count = 6,
+    } = req.body;
+
+    const apiKey = (process.env.GEMINI_API_KEY || '').split(',')[0].trim();
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+
+    const prompt = `
+You are a senior technical interviewer. Generate ${count} UNIQUE, spontaneous interview questions
+for the role "${targetRole}"${dreamCompany ? ` at ${dreamCompany}` : ''} (experience: ${experienceLevel}).
+
+CANDIDATE RESUME:
+"""${resumeText || 'No resume provided'}"""
+
+JOB DESCRIPTION:
+"""${jobDescription || 'Not provided'}"""
+
+STRICT RULES:
+- Questions 1-2 = "easy"  (ice-breakers, but STILL reference the resume, e.g. "I see you built X...")
+- Questions 3-4 = "medium" (technical depth tied to a specific skill/project in the resume)
+- Questions 5-6 = "hard"   (scenario/system-design/edge-case probing a gap in the resume)
+- At least 4 of the ${count} must directly mention something from the resume.
+- Conversational tone, never generic.
+
+Return ONLY valid JSON:
+{"questions":[{"question":"...","difficulty":"easy|medium|hard","focus":"..."}]}
+`;
+
+    const result = await model.generateContent({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 1.1 },
+    });
+
+    const data = JSON.parse(result.response.text());
+    const questions = (data.questions || []).slice(0, count);
+
+    if (!questions.length) throw new Error('AI returned no questions');
+
+    return res.json({ success: true, questions });
+  } catch (err) {
+    console.error('generateInterviewQuestions error:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 // ✅ EXPORTS - ALL FUNCTIONS INCLUDED
 export default {
   analyzeResume,
   generateCoverLetter,
   generateInterviewQA,
+  generateInterviewQuestions,
   getAnalysisHistory,
   getAnalysisDetail,
   deleteAnalysisHistory,

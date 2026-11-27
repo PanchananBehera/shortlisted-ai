@@ -82,7 +82,7 @@ const ATSChecker = () => {
         });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'ATS check failed. Please try again.');
+      setError(err.response?.data?.error || err.response?.data?.message || 'ATS check failed. Please try again.');
     } finally {
       setLoading(false);
     }

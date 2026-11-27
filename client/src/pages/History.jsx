@@ -13,7 +13,7 @@ const History = () => {
   const [interviewHistory, setInterviewHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [analytics, setAnalytics] = useState(null);
-  const [activeTab, setActiveTab] = useState('resume');
+  const [activeTab, setActiveTab] = useState('resume'); // Defaults to Resume
   const [selectedSession, setSelectedSession] = useState(null);
   const navigate = useNavigate();
 
@@ -24,22 +24,36 @@ const History = () => {
   const fetchAllHistory = async () => {
     try {
       setLoading(true);
+      
+      // Fetch both in parallel
       const [resumeRes, interviewRes] = await Promise.all([
-        api.get('/ai/history'),
-        api.get('/interview/sessions')
+        api.get('/ai/history').catch(err => ({ data: { success: false, history: [] } })), // Prevent crash if route missing
+        api.get('/interview/sessions').catch(err => ({ data: { success: false, sessions: [] } }))
       ]);
       
-      if (resumeRes.data.success) {
+      console.log('📄 Resume Response:', resumeRes.data);
+      console.log('🎭 Interview Response:', interviewRes.data);
+
+      // Handle Resume Data
+      if (resumeRes.data.success && resumeRes.data.history) {
         const data = resumeRes.data.history;
         setHistory(data);
         calculateAnalytics(data);
       }
       
-      if (interviewRes.data.success) {
-        setInterviewHistory(interviewRes.data.sessions || []);
+      // Handle Interview Data (More flexible checking)
+      if (interviewRes.data) {
+        // Check if it's wrapped in 'sessions' or if the data itself is an array
+        const sessions = interviewRes.data.sessions || interviewRes.data.data || interviewRes.data;
+        if (Array.isArray(sessions)) {
+          setInterviewHistory(sessions);
+        } else {
+          console.warn('Interview data is not an array:', sessions);
+          setInterviewHistory([]);
+        }
       }
     } catch (err) {
-      console.error('Failed to fetch history:', err);
+      console.error('❌ Failed to fetch history:', err);
     } finally {
       setLoading(false);
     }
@@ -110,7 +124,6 @@ const History = () => {
     }
   };
 
-  // ✅ NEW: Download Recording Handler
   const handleDownloadRecording = async (fileId, targetRole, createdAt) => {
     try {
       const token = localStorage.getItem('token'); 
@@ -162,7 +175,7 @@ const History = () => {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
             <div>
               <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-                <span className="text-4xl sm:text-5xl">📁</span> Your Progress
+                <span className="text-4xl sm:text-5xl">📊</span> Your Progress
               </h1>
               <p className="text-gray-600 dark:text-gray-400 mt-2 ml-2">Track your journey to interview mastery</p>
             </div>
@@ -187,7 +200,7 @@ const History = () => {
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800'
               }`}
             >
-              <span></span> Resume Analyses
+              <span>📄</span> Resume Analyses
             </button>
             <button
               onClick={() => setActiveTab('interview')}
@@ -225,7 +238,7 @@ const History = () => {
                       { label: 'Total Analyses', value: analytics.stats.totalAnalyses, color: 'bg-green-500', icon: '📊' },
                       { label: 'Average Score', value: analytics.stats.avgScore, color: 'bg-blue-500', icon: '📈' },
                       { label: 'Improvement', value: `${analytics.stats.improvement >= 0 ? '+' : ''}${analytics.stats.improvement}`, color: analytics.stats.improvement >= 0 ? 'bg-green-500' : 'bg-red-500', icon: '📉' },
-                      { label: 'Best Score', value: analytics.stats.bestScore, color: 'bg-purple-500', icon: '' },
+                      { label: 'Best Score', value: analytics.stats.bestScore, color: 'bg-purple-500', icon: '🏆' },
                     ].map((stat, idx) => (
                       <motion.div
                         key={idx}
@@ -246,7 +259,7 @@ const History = () => {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
                       <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2">
-                        <span className="text-2xl"></span> Score Progress
+                        <span className="text-2xl">📈</span> Score Progress
                       </h3>
                       <div className="h-64">
                         <ResponsiveContainer width="100%" height="100%">
@@ -269,7 +282,7 @@ const History = () => {
 
                     <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
                       <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2">
-                        <span className="text-2xl">📈</span> Score Distribution
+                        <span className="text-2xl">🥧</span> Score Distribution
                       </h3>
                       <div className="h-64">
                         <ResponsiveContainer width="100%" height="100%">
@@ -368,7 +381,6 @@ const History = () => {
                   </div>
                 )}
 
-                {/* ✅ UPDATED: Interview Sessions with Download Button */}
                 <div className="space-y-4">
                   <h3 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
                     <span className="text-blue-500">🎬</span> Recent Interviews
@@ -397,12 +409,11 @@ const History = () => {
                           <p className="text-sm text-gray-600 dark:text-gray-400">{new Date(session.createdAt).toLocaleDateString()} • {session.duration || 'N/A'}</p>
                           {session.audioRecordingUrl && (
                             <p className="text-xs text-green-600 dark:text-green-400 mt-1 flex items-center gap-1">
-                              <span>️</span> Recording available
+                              <span>🎙️</span> Recording available
                             </p>
                           )}
                         </div>
                         
-                        {/* ✅ Button Group: Replay, Download, Practice Again */}
                         <div className="flex items-center gap-2 flex-wrap">
                           {session.audioRecordingUrl && (
                             <button 
@@ -413,7 +424,6 @@ const History = () => {
                             </button>
                           )}
                           
-                          {/* ✅ NEW: Download Button */}
                           {session.audioRecordingUrl && (
                             <button 
                               onClick={() => handleDownloadRecording(session.audioRecordingUrl, session.targetRole, session.createdAt)}

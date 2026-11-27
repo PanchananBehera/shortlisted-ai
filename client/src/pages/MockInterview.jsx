@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useContext } from 'react'; // ✅ Add useContext
+import React, { useState, useEffect, useRef, useContext } from 'react';
 import InterviewScene from '../components/InterviewScene';
 import { useTypewriter } from '../hooks/useTypewriter';
 import { useRoboticVoice } from '../hooks/useRoboticVoice';
@@ -18,11 +18,15 @@ import {
   onCoachingError,
   disconnectSocket 
 } from '../utils/socket';
-import { ThemeContext } from '../context/ThemeContext'; // ✅ Import ThemeContext
+import { ThemeContext } from '../context/ThemeContext';
+import * as pdfjsLib from 'pdfjs-dist';
+
+// Set PDF.js worker source
+pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
 
 export default function MockInterview() {
   const { user } = useAuth();
-  const { isDark } = useContext(ThemeContext); // ✅ Get theme state
+  const { isDark } = useContext(ThemeContext);
   const navigate = useNavigate();
   
   // Avatar state
@@ -44,16 +48,23 @@ export default function MockInterview() {
   const [feedbackData, setFeedbackData] = useState(null);
   const [activeAccordion, setActiveAccordion] = useState(null);
 
-  // ✅ NEW: Session & Recording State
+  // ✅ NEW: Resume Upload State
+  const [resumeFile, setResumeFile] = useState(null);
+  const [resumeText, setResumeText] = useState('');
+  const [resumeFileName, setResumeFileName] = useState('');
+
+  // Session & Recording State
   const [sessionId, setSessionId] = useState(null);
   const [liveHints, setLiveHints] = useState([]);
   const [isRecording, setIsRecording] = useState(false);
+  const [interviewQuestions, setInterviewQuestions] = useState([]);
+  const [currentDifficulty, setCurrentDifficulty] = useState('easy');
   
-  // ✅ Gamification state
+  // Gamification state
   const [showAchievement, setShowAchievement] = useState(false);
   const [achievementData, setAchievementData] = useState(null);
 
-  // Refs to prevent double-render startup race conditions
+  // Refs
   const hasStartedRef = useRef(false);
   const firstQuestionAskedRef = useRef(false);
   const startTimeRef = useRef(null);
@@ -64,10 +75,8 @@ export default function MockInterview() {
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   
-  // ✅ Gamification hook
   const { progress, loading: gamificationLoading, refreshProgress } = useGamification(user?._id);
   
-  // ✅ Audio recording hook
   const {
     isRecording: isAudioRecording,
     recordingTime,
@@ -94,7 +103,7 @@ export default function MockInterview() {
     fetchUserProfile();
   }, []);
 
-  // ✅ Initialize WebSocket & join interview room when interview starts
+  // Initialize WebSocket & join interview room
   useEffect(() => {
     if (user?.token && interviewStage !== 'setup' && interviewStage !== 'completed') {
       const socket = initSocket(user.token);
@@ -123,7 +132,56 @@ export default function MockInterview() {
     }
   }, [user?.token, interviewStage]);
 
-  // ✅ Typewriter effect
+  // ✅ FIX 2: Resume Upload Handler
+  const handleResumeUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    setResumeFile(file);
+    setResumeFileName(file.name);
+
+    try {
+      const reader = new FileReader();
+      reader.onload = async function() {
+        const typedarray = new Uint8Array(this.result);
+        const pdf = await pdfjsLib.getDocument(typedarray).promise;
+        let fullText = '';
+        
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const textContent = await page.getTextContent();
+          fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+        }
+        setResumeText(fullText);
+        console.log('✅ Resume text extracted:', fullText.substring(0, 100) + '...');
+      };
+      reader.readAsArrayBuffer(file);
+    } catch (error) {
+      console.error('Failed to extract resume text:', error);
+      setResumeText('');
+    }
+  };
+
+  // ✅ FIX 1: Download Recording Locally
+  const downloadRecordingLocally = () => {
+    if (!audioBlob) {
+      console.warn('No audio blob available for download');
+      return;
+    }
+
+    const url = URL.createObjectURL(audioBlob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `ShortlistedAI_Interview_${targetRole}_${new Date().toISOString().split('T')[0]}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    console.log('✅ Recording downloaded locally');
+  };
+
+  // Typewriter effect
   const { displayedText, isTyping } = useTypewriter(
     currentMessage,
     15,
@@ -160,7 +218,8 @@ export default function MockInterview() {
     transcript, 
     startListening, 
     stopListening, 
-    isSupported: isSpeechSupported 
+    isSupported: isSpeechSupported,
+    resetTranscript 
   } = useSpeechRecognition(handleSpeechResult);
 
   useEffect(() => {
@@ -185,6 +244,36 @@ export default function MockInterview() {
     }
   }, [user, interviewStage]);
 
+  const generateInterviewQuestions = async () => {
+    try {
+      const res = await api.post('/ai/interview/generate-questions', {
+        resumeText,
+        targetRole,
+        dreamCompany,
+        experienceLevel,
+        jobDescription,
+        count: 6,
+      });
+      if (res.data?.success && Array.isArray(res.data.questions) && res.data.questions.length) {
+        setInterviewQuestions(res.data.questions);
+        return res.data.questions;
+      }
+      throw new Error('No questions returned');
+    } catch (err) {
+      console.warn('⚠️ Falling back to default questions:', err);
+      const fallback = [
+        { question: `Tell me about yourself and your experience as a ${targetRole}.`, difficulty: 'easy', focus: 'intro' },
+        { question: "Describe a project from your resume you're proud of.", difficulty: 'easy', focus: 'resume' },
+        { question: "Explain a technical challenge you faced and how you solved it.", difficulty: 'medium', focus: 'technical' },
+        { question: "How do your skills match this role?", difficulty: 'medium', focus: 'fit' },
+        { question: "Design a system relevant to this role.", difficulty: 'hard', focus: 'system' },
+        { question: "Why should we hire you over other candidates?", difficulty: 'hard', focus: 'closing' },
+      ];
+      setInterviewQuestions(fallback);
+      return fallback;
+    }
+  };
+
   const startInterview = async () => {
     if (hasStartedRef.current) return;
     hasStartedRef.current = true;
@@ -194,7 +283,7 @@ export default function MockInterview() {
       await startAudioRecording();
       setIsRecording(true);
     } catch (err) {
-      console.error('Failed to start recording:', err);
+      console.error('Recording failed:', err);
     }
 
     const introMessage = `Hi ${user?.name?.split(' ')[0] || 'there'}! I'm your AI career coach. Let's begin the mock interview for the ${targetRole} position${dreamCompany ? ` at ${dreamCompany}` : ''}.`;
@@ -202,37 +291,31 @@ export default function MockInterview() {
     setConversation([{ role: 'ai', content: introMessage, isTyping: true }]);
     setInterviewStage('asking');
     
-    speak(introMessage, () => {
+    speak(introMessage, async () => {
       if (!firstQuestionAskedRef.current) {
         firstQuestionAskedRef.current = true;
-        setTimeout(() => askQuestion(0), 800);
+        const qs = await generateInterviewQuestions();
+        setTimeout(() => askQuestion(0, qs), 500);
       }
     });
   };
 
-  const askQuestion = (index) => {
-    if (index >= 5) {
+  const askQuestion = (index, list) => {
+    const qs = list || interviewQuestions;
+    if (!qs.length || index >= qs.length) {
       endInterview();
       return;
     }
-    
-    const questions = [
-      `Tell me about yourself and your experience as a ${targetRole}.`,
-      "Can you describe a challenging project you've worked on and how you overcame obstacles?",
-      `What are your greatest strengths and how do they apply to this ${targetRole} role?`,
-      "Where do you see yourself in 5 years in your career?",
-      `Why should we hire you for this ${targetRole} position${dreamCompany ? ` at ${dreamCompany}` : ''}?`
-    ];
-    
-    const question = questions[index] || questions[0];
-    
-    setCurrentMessage(question);
-    setConversation(prev => [...prev, { role: 'ai', content: question, isTyping: true }]);
+
+    const q = qs[index];
+    setCurrentDifficulty(q.difficulty || 'medium');
+    setCurrentMessage(q.question);
+    setConversation(prev => [...prev, { role: 'ai', content: q.question, isTyping: true }]);
     setInterviewStage('asking');
-    speak(question);
-    
+    speak(q.question);
+
     if (sessionId && userAnswer) {
-      requestCoaching(sessionId, userAnswer, question);
+      requestCoaching(sessionId, userAnswer, q.question);
     }
   };
 
@@ -248,7 +331,7 @@ export default function MockInterview() {
     toast.innerHTML = `
       <div class="flex items-start gap-3">
         <div class="text-2xl">
-          ${category === 'structure' ? '🏗️' : category === 'content' ? '' : category === 'delivery' ? '️' : '💪'}
+          ${category === 'structure' ? '🏗️' : category === 'content' ? '🎯' : category === 'delivery' ? '🗣️' : '💪'}
         </div>
         <div class="flex-1">
           <p class="text-sm font-semibold ${isDark ? 'text-white' : 'text-gray-900'} mb-1">AI Coaching Tip</p>
@@ -274,18 +357,21 @@ export default function MockInterview() {
     const updatedConversation = [...conversation, { role: 'user', content: userResponse }];
     setConversation(updatedConversation);
     setUserAnswer('');
+    resetTranscript(); // ✅ Clear accumulated speech text so next mic session starts fresh
+    if (isListening) stopListening(); // Stop mic if still on
     setIsLoading(true);
     setInterviewStage('processing');
     setAvatarState('thinking');
 
     try {
-      if (questionCount >= 5) {
+      if (questionCount >= (interviewQuestions.length ? interviewQuestions.length - 1 : 5)) {
         const evalRes = await api.post('/ai/interview/evaluate', {
           conversation: updatedConversation,
           targetRole: targetRole,
           jobDescription: jobDescription,
           dreamCompany: dreamCompany,
-          experienceLevel: experienceLevel
+          experienceLevel: experienceLevel,
+          resumeText: resumeText // ✅ Pass resume text to AI
         });
 
         if (evalRes.data.success) {
@@ -333,6 +419,7 @@ export default function MockInterview() {
               refreshProgress();
             }
             
+            // ✅ FIX 1: Upload audio to backend
             if (audioBlob && sessionId && saveRes.data.session?._id) {
               try {
                 const formData = new FormData();
@@ -347,12 +434,18 @@ export default function MockInterview() {
                     audioRecordingUrl: uploadRes.data.fileId,
                     recordingDuration: recordingTime
                   });
-                  console.log('✅ Audio recording saved');
+                  console.log('✅ Audio recording saved to backend');
                 }
               } catch (err) {
                 console.error('Failed to upload audio:', err);
               }
             }
+
+            // ✅ FIX 1: Download recording locally
+            setTimeout(() => {
+              downloadRecordingLocally();
+            }, 1000);
+
           } catch (saveErr) {
             console.error('Failed to save interview session:', saveErr);
           }
@@ -365,7 +458,9 @@ export default function MockInterview() {
           targetRole: targetRole,
           jobDescription: jobDescription,
           dreamCompany: dreamCompany,
-          experienceLevel: experienceLevel
+          experienceLevel: experienceLevel,
+          resumeText: resumeText, // ✅ Pass resume text to AI
+          difficulty: currentDifficulty,
         });
 
         if (res.data.success) {
@@ -421,8 +516,9 @@ export default function MockInterview() {
   const handleMicToggle = () => {
     if (isListening) {
       stopListening();
+      setUserAnswer('');   // ✅ Clear input when mic is manually turned off
+      resetTranscript();   // ✅ Reset accumulated speech text
     } else {
-      setUserAnswer('');
       startListening();
     }
   };
@@ -443,11 +539,11 @@ export default function MockInterview() {
   return (
     <div className={`min-h-screen font-sans flex flex-col ${isDark ? 'bg-gray-900 text-gray-100' : 'bg-gray-50 text-gray-900'}`}>
       
-      {/* ✅ Mobile-Optimized Sticky Header */}
+      {/* Mobile-Optimized Sticky Header */}
       <header className={`${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border-b px-4 py-3 sticky top-0 z-50`}>
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="text-xl"></span>
+            <span className="text-xl">🎭</span>
             <h1 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>AI Mock Interview</h1>
           </div>
           
@@ -457,8 +553,17 @@ export default function MockInterview() {
                 <span className={`hidden lg:inline-block text-sm mr-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
                   Role: {targetRole}
                 </span>
+                {/* Difficulty badge */}
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                  currentDifficulty === 'hard' ? 'bg-red-500/20 text-red-400' :
+                  currentDifficulty === 'medium' ? 'bg-amber-500/20 text-amber-400' :
+                  'bg-green-500/20 text-green-400'
+                }`}>
+                  {currentDifficulty}
+                </span>
                 <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                  Q<span className="text-green-400 font-bold">{Math.min(questionCount + 1, 5)}</span>/5
+                  Q<span className="text-green-400 font-bold">{Math.min(questionCount + 1, interviewQuestions.length || 6)}</span>
+                  /{interviewQuestions.length || 6}
                 </span>
               </>
             )}
@@ -472,7 +577,7 @@ export default function MockInterview() {
         </div>
       </header>
 
-      {/* ✅ Mobile-Optimized Main Content */}
+      {/* Mobile-Optimized Main Content */}
       <main className="flex-1 max-w-6xl mx-auto w-full p-3 sm:p-4 md:p-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 items-start">
           
@@ -493,17 +598,17 @@ export default function MockInterview() {
               }`} />
               <span className={`truncate ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
                 {interviewStage === 'setup' ? '⚙️ Configuring...' : (
-                  avatarState === 'talking' ? '️ Speaking...' :
+                  avatarState === 'talking' ? '🗣️ Speaking...' :
                   avatarState === 'thinking' ? '🤔 Thinking...' :
-                  avatarState === 'nodding' ? ' Great job!' :
-                  isListening ? ' Recording...' : '👂 Listening...'
+                  avatarState === 'nodding' ? '👍 Great job!' :
+                  isListening ? '🔴 Recording...' : '👂 Listening...'
                 )}
               </span>
-              {isSpeaking && <span className="ml-auto text-xs text-green-400 font-bold"></span>}
+              {isSpeaking && <span className="ml-auto text-xs text-green-400 font-bold">🔊</span>}
             </div>
 
             {/* Gamification Bar */}
-            {!gamificationLoading && progress && <GamificationBar progress={progress} />}
+            {!gamificationLoading && <GamificationBar progress={progress} />}
 
             {/* Tips (Mobile Only) */}
             <details className={`lg:hidden ${isDark ? 'bg-gray-800/50 border-gray-700' : 'bg-gray-100 border-gray-200'} rounded-lg p-3 border`}>
@@ -552,6 +657,27 @@ export default function MockInterview() {
                       placeholder="e.g. Google, Stripe, Microsoft"
                       className={`w-full ${isDark ? 'bg-gray-900 border-gray-750 text-white placeholder-gray-500' : 'bg-gray-50 border-gray-300 text-gray-900 placeholder-gray-400'} rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500/50 focus:border-green-500 transition duration-200`}
                     />
+                  </div>
+
+                  {/* ✅ FIX 2: Resume Upload */}
+                  <div className="space-y-1.5">
+                    <label className={`block text-xs font-bold uppercase tracking-wider text-green-400`}>Upload Resume (Optional)</label>
+                    <div className="flex items-center gap-3">
+                      <label className={`flex-1 cursor-pointer ${isDark ? 'bg-gray-900 border-gray-750 hover:bg-gray-800' : 'bg-gray-50 border-gray-300 hover:bg-gray-100'} rounded-xl px-4 py-3 transition border`}>
+                        <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                          {resumeFileName ? `✅ ${resumeFileName}` : '📄 Click to upload PDF...'}
+                        </span>
+                        <input 
+                          type="file" 
+                          accept=".pdf" 
+                          onChange={handleResumeUpload} 
+                          className="hidden" 
+                        />
+                      </label>
+                    </div>
+                    {resumeText && (
+                      <p className="text-xs text-green-400">✅ Resume parsed successfully!</p>
+                    )}
                   </div>
 
                   {/* Experience Level */}
@@ -626,7 +752,7 @@ export default function MockInterview() {
                           }`}
                         >
                           <span className={`font-semibold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                            {hint.category === 'structure' ? '️ Structure:' : 
+                            {hint.category === 'structure' ? '🏗️ Structure:' : 
                              hint.category === 'content' ? '🎯 Content:' : 
                              hint.category === 'delivery' ? '🗣️ Delivery:' : '💪 Confidence:'}
                           </span>
@@ -688,7 +814,7 @@ export default function MockInterview() {
                       title={isAudioRecording ? "Stop recording" : "Record session for playback"}
                       aria-label={isAudioRecording ? "Stop recording" : "Start recording"}
                     >
-                      {isAudioRecording ? '️' : '⏺️'}
+                      {isAudioRecording ? '⏹️' : '⏺️'}
                     </button>
                     
                     {/* Recording Timer */}
@@ -783,12 +909,22 @@ export default function MockInterview() {
                       PacoBot has evaluated your answers for the <span className="text-green-400 font-bold">{targetRole}</span> position.
                     </p>
                   </div>
+
+                  {/* ✅ FIX 1: Download Recording Button */}
+                  {audioBlob && (
+                    <button
+                      onClick={downloadRecordingLocally}
+                      className="mt-4 px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition flex items-center gap-2 mx-auto"
+                    >
+                      ⬇️ Download Recording
+                    </button>
+                  )}
                 </div>
 
                 {/* Strengths & Weaknesses */}
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className={`${isDark ? 'bg-gray-800 border-gray-750' : 'bg-white border-gray-200'} rounded-xl p-5 border shadow-md`}>
-                    <h4 className="font-extrabold text-green-400 flex items-center gap-2 text-sm uppercase tracking-wider"> Top Strengths</h4>
+                    <h4 className="font-extrabold text-green-400 flex items-center gap-2 text-sm uppercase tracking-wider">🏆 Top Strengths</h4>
                     <ul className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'} space-y-2.5`}>
                       {feedbackData.strengths?.map((str, idx) => (
                         <li key={idx} className="flex gap-2.5 items-start leading-relaxed">
@@ -839,10 +975,10 @@ export default function MockInterview() {
                   <h4 className={`font-extrabold ${isDark ? 'text-white' : 'text-gray-900'} text-base uppercase tracking-wider flex items-center gap-2`}>📝 Question-by-Question Assessment</h4>
                   <div className="space-y-3">
                     {feedbackData.detailedAssessment?.map((item, idx) => (
-                      <div key={idx} className={`${isDark ? 'bg-gray-805 border-gray-750' : 'bg-white border-gray-200'} rounded-xl border overflow-hidden shadow-sm`}>
+                      <div key={idx} className={`${isDark ? 'bg-gray-800 border-gray-750' : 'bg-white border-gray-200'} rounded-xl border overflow-hidden shadow-sm`}>
                         <button
                           onClick={() => setActiveAccordion(activeAccordion === idx ? null : idx)}
-                          className={`w-full px-5 py-4 text-left flex items-center justify-between ${isDark ? 'hover:bg-gray-75' : 'hover:bg-gray-50'} transition`}
+                          className={`w-full px-5 py-4 text-left flex items-center justify-between ${isDark ? 'hover:bg-gray-750' : 'hover:bg-gray-50'} transition`}
                         >
                           <div className="space-y-1 pr-4 flex-1 min-w-0">
                             <span className="text-[10px] text-green-400 font-bold uppercase tracking-wider">Round {idx + 1}</span>
@@ -857,7 +993,7 @@ export default function MockInterview() {
                         </button>
 
                         {activeAccordion === idx && (
-                          <div className={`px-5 py-5 ${isDark ? 'border-t border-gray-755 bg-gray-900/40' : 'border-t border-gray-200 bg-gray-50'} space-y-4 text-sm leading-relaxed`}>
+                          <div className={`px-5 py-5 ${isDark ? 'border-t border-gray-700 bg-gray-900/40' : 'border-t border-gray-200 bg-gray-50'} space-y-4 text-sm leading-relaxed`}>
                             
                             <div className="space-y-1">
                               <span className={`text-[10px] ${isDark ? 'text-gray-400' : 'text-gray-600'} font-bold uppercase tracking-wider block`}>Your Response:</span>
@@ -918,6 +1054,9 @@ export default function MockInterview() {
                       hasStartedRef.current = false;
                       firstQuestionAskedRef.current = false;
                       setInterviewStage('setup');
+                      setResumeFile(null);
+                      setResumeText('');
+                      setResumeFileName('');
                     }}
                     className="flex-1 py-3.5 bg-green-600 hover:bg-green-500 active:bg-green-700 text-white font-bold rounded-lg transition text-center shadow-lg shadow-green-900/20"
                   >

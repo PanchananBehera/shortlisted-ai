@@ -383,18 +383,54 @@ const ApplicationDetail = () => {
 
           {/* AI Loading State */}
           {aiLoading && (
-            <div className="flex flex-col items-center justify-center py-10 bg-white/60 dark:bg-slate-900/60 rounded-2xl backdrop-blur-sm">
-              <div className="relative mb-4">
-                <div className="animate-spin rounded-full h-12 w-12 border-4 border-green-100 dark:border-green-900/30 border-t-green-500"></div>
-                <span className="absolute inset-0 flex items-center justify-center text-lg">
+            <div className="flex flex-col items-center justify-center py-10 px-6 bg-white/60 dark:bg-slate-900/60 rounded-2xl border border-gray-200/50 dark:border-slate-800/80 backdrop-blur-sm transition-colors">
+              {/* Orbiting spark ring around icon */}
+              <div className="relative mb-5 flex items-center justify-center h-14 w-14">
+                <div
+                  className={`absolute inset-0 rounded-full border ${
+                    aiType === 'cover-letter'
+                      ? 'border-emerald-500/25 dark:border-emerald-400/25'
+                      : 'border-blue-500/25 dark:border-blue-400/25'
+                  }`}
+                />
+                <div className="absolute inset-0 animate-spin" style={{ animationDuration: '1.6s' }}>
+                  <span
+                    className={`absolute -top-1 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full shadow-sm ${
+                      aiType === 'cover-letter'
+                        ? 'bg-emerald-500 dark:bg-emerald-400 shadow-emerald-400/60'
+                        : 'bg-blue-500 dark:bg-blue-400 shadow-blue-400/60'
+                    }`}
+                  />
+                </div>
+                <span className="text-xl">
                   {aiType === 'cover-letter' ? '✍️' : '🎯'}
                 </span>
               </div>
-              <p className="text-gray-700 dark:text-gray-300 font-medium transition-colors">
-                {aiType === 'cover-letter' ? 'Crafting your professional cover letter...' : 'Generating personalized interview questions...'}
+
+              {/* Minimal AI wave bars */}
+              <div className="flex items-center justify-center gap-1 h-4 mb-3" aria-hidden="true">
+                {[0, 140, 280, 420, 560].map((delay) => (
+                  <span
+                    key={delay}
+                    className={`w-1 h-4 rounded-full animate-ai-wave ${
+                      aiType === 'cover-letter'
+                        ? 'bg-emerald-500 dark:bg-emerald-400'
+                        : 'bg-blue-500 dark:bg-blue-400'
+                    }`}
+                    style={{ animationDelay: `${delay}ms` }}
+                  />
+                ))}
+              </div>
+
+              <p className="text-gray-800 dark:text-gray-200 font-medium transition-colors text-center">
+                {aiType === 'cover-letter'
+                  ? 'Crafting your professional cover letter...'
+                  : 'Generating personalized interview questions...'}
               </p>
-              <p className="text-gray-400 dark:text-gray-500 text-sm mt-1 transition-colors">
-                Analyzing job description & company context
+              <p className="text-gray-400 dark:text-gray-500 text-sm mt-1 transition-colors text-center">
+                {aiType === 'cover-letter'
+                  ? 'Analyzing job description & company context'
+                  : 'Tailoring 10 questions & answers to the role'}
               </p>
             </div>
           )}

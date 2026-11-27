@@ -5,6 +5,7 @@ import { protect } from '../middleware/auth.js';
 import { 
   generateCoverLetter, 
   generateInterviewQA, 
+  generateInterviewQuestions,
   analyzeResume,
   getAnalysisHistory,
   getAnalysisDetail,
@@ -52,6 +53,7 @@ router.post('/cover-letter', protect, generateCoverLetter);
 router.post('/interview-qa', protect, generateInterviewQA);
 
 // ✅ INTERACTIVE MOCK INTERVIEW ROUTES
+router.post('/interview/generate-questions', protect, generateInterviewQuestions);
 router.post('/interview/turn', protect, processInterviewTurn);
 router.post('/interview/evaluate', protect, evaluateInterview);
 router.get('/interview/history', protect, getInterviewHistory);

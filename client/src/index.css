@@ -101,4 +101,20 @@
   .animate-pulse-red {
     animation: pulse-red 1s ease-in-out infinite;
   }
+
+  /* ✅ Minimal AI wave buffering animation */
+  @keyframes ai-wave {
+    0%, 100% {
+      transform: scaleY(0.35);
+      opacity: 0.45;
+    }
+    50% {
+      transform: scaleY(1);
+      opacity: 1;
+    }
+  }
+
+  .animate-ai-wave {
+    animation: ai-wave 1.1s ease-in-out infinite;
+  }
 }

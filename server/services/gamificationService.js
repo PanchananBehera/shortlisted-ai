@@ -14,7 +14,7 @@ const getYesterdayUTC = () => {
 };
 
 //  Streak Calculator
-export const calculateStreak = (lastPracticeDate) => {
+export const calculateStreak = (lastPracticeDate, currentStreak = 0) => {
   if (!lastPracticeDate) return { current: 1, increased: true };
   
   const last = new Date(lastPracticeDate);
@@ -25,7 +25,7 @@ export const calculateStreak = (lastPracticeDate) => {
   const diffDays = Math.floor((today - last) / (1000 * 60 * 60 * 24));
   
   if (diffDays === 0) return { current: null, increased: false }; // Already practiced today
-  if (diffDays === 1) return { increased: true }; // Continue streak
+  if (diffDays === 1) return { current: (currentStreak || 0) + 1, increased: true }; // Continue streak
   return { current: 1, increased: true }; // Streak broken, reset to 1
 };
 
@@ -70,10 +70,12 @@ export const updateGamification = async (userId, sessionData) => {
     progress = new UserProgress({ userId, lastPracticeDate: today });
   }
 
-  const streakResult = calculateStreak(progress.lastPracticeDate);
+  const streakResult = calculateStreak(progress.lastPracticeDate, progress.currentStreak);
   
-  // Update streak
-  if (streakResult.current !== null) progress.currentStreak = streakResult.current;
+  // Update streak (null means "already practiced today", so keep current value)
+  if (streakResult.current !== null && streakResult.current !== undefined) {
+    progress.currentStreak = streakResult.current;
+  }
   if (progress.currentStreak > progress.longestStreak) {
     progress.longestStreak = progress.currentStreak;
   }

@@ -1,19 +1,26 @@
 import UserProgress from '../models/UserProgress.js';
 import User from '../models/User.js';
 
-// ✅ Get user's gamification progress
+// ✅ Get user's gamification progress (upserts a record if none exists)
 export const getUserProgress = async (req, res) => {
   try {
-    const progress = await UserProgress.findOne({ userId: req.user._id });
+    // Use findOneAndUpdate with upsert to guarantee a real document always exists
+    const progress = await UserProgress.findOneAndUpdate(
+      { userId: req.user._id },
+      {
+        $setOnInsert: {
+          currentStreak: 0,
+          longestStreak: 0,
+          totalXP: 0,
+          level: 1,
+          badges: [],
+          totalSessions: 0
+        }
+      },
+      { new: true, upsert: true }
+    );
     
-    res.json(progress || { 
-      currentStreak: 0, 
-      longestStreak: 0, 
-      totalXP: 0, 
-      level: 1, 
-      badges: [], 
-      totalSessions: 0 
-    });
+    res.json(progress);
   } catch (err) {
     console.error('Failed to fetch user progress:', err);
     res.status(500).json({ error: 'Failed to fetch progress' });

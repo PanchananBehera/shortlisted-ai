@@ -1,14 +1,20 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 export function useSpeechRecognition(onResult) {
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [isSupported, setIsSupported] = useState(true);
+  const recognitionRef = useRef(null);
+  // Accumulates all finalized text across the entire mic session
+  const accumulatedRef = useRef('');
+
+  // Stable callback ref so we don't re-create the recognition instance
+  const onResultRef = useRef(onResult);
+  useEffect(() => { onResultRef.current = onResult; }, [onResult]);
 
   useEffect(() => {
-    // Check for browser support
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    
+
     if (!SpeechRecognition) {
       console.warn('Speech recognition not supported in this browser');
       setIsSupported(false);
@@ -16,36 +22,51 @@ export function useSpeechRecognition(onResult) {
     }
 
     const recognition = new SpeechRecognition();
-    recognition.continuous = false;
-    recognition.interimResults = true;
+    recognition.continuous = true;        // ✅ Keep listening until user clicks stop
+    recognition.interimResults = true;     // Show words as they're spoken
     recognition.lang = 'en-US';
 
     recognition.onstart = () => {
       setIsListening(true);
-      setTranscript('');
+      // DON'T clear transcript here — we want to keep prior speech
     };
 
     recognition.onresult = (event) => {
-      let finalTranscript = '';
-      let interimTranscript = '';
+      let sessionFinal = '';
+      let sessionInterim = '';
 
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const transcript = event.results[i][0].transcript;
+        const text = event.results[i][0].transcript;
         if (event.results[i].isFinal) {
-          finalTranscript += transcript;
+          sessionFinal += text;
         } else {
-          interimTranscript += transcript;
+          sessionInterim += text;
         }
       }
 
-      setTranscript(finalTranscript || interimTranscript);
-
-      if (finalTranscript && onResult) {
-        onResult(finalTranscript);
+      // When we get a final result, append it to the accumulated text
+      if (sessionFinal) {
+        accumulatedRef.current = (accumulatedRef.current + ' ' + sessionFinal).trim();
+        setTranscript(accumulatedRef.current);
+        if (onResultRef.current) {
+          onResultRef.current(accumulatedRef.current);
+        }
+      } else if (sessionInterim) {
+        // Show accumulated + current interim for live preview
+        const preview = (accumulatedRef.current + ' ' + sessionInterim).trim();
+        setTranscript(preview);
+        if (onResultRef.current) {
+          onResultRef.current(preview);
+        }
       }
     };
 
     recognition.onerror = (event) => {
+      // "no-speech" and "aborted" are normal — don't treat as fatal
+      if (event.error === 'no-speech' || event.error === 'aborted') {
+        console.warn('Speech recognition:', event.error);
+        return;
+      }
       console.error('Speech recognition error:', event.error);
       setIsListening(false);
     };
@@ -54,42 +75,49 @@ export function useSpeechRecognition(onResult) {
       setIsListening(false);
     };
 
-    // Store recognition instance for start/stop
-    window.recognitionInstance = recognition;
+    recognitionRef.current = recognition;
 
     return () => {
-      if (window.recognitionInstance) {
-        window.recognitionInstance.stop();
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch (_) {}
       }
     };
-  }, [onResult]);
+  }, []); // ✅ Created once, never re-created
 
-  const startListening = () => {
-    if (window.recognitionInstance && isSupported) {
+  const startListening = useCallback(() => {
+    if (recognitionRef.current && isSupported) {
       try {
-        window.recognitionInstance.start();
+        recognitionRef.current.start();
       } catch (err) {
-        console.error('Error starting recognition:', err);
         // If already running, stop and restart
-        window.recognitionInstance.stop();
-        setTimeout(() => window.recognitionInstance.start(), 100);
+        try { recognitionRef.current.stop(); } catch (_) {}
+        setTimeout(() => {
+          try { recognitionRef.current.start(); } catch (_) {}
+        }, 150);
       }
     }
-  };
+  }, [isSupported]);
 
-  const stopListening = () => {
-    if (window.recognitionInstance) {
-      window.recognitionInstance.stop();
+  const stopListening = useCallback(() => {
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch (_) {}
       setIsListening(false);
     }
-  };
+  }, []);
 
-  return { 
-    isListening, 
-    transcript, 
-    startListening, 
-    stopListening, 
+  // Reset accumulated text (call when user sends the message)
+  const resetTranscript = useCallback(() => {
+    accumulatedRef.current = '';
+    setTranscript('');
+  }, []);
+
+  return {
+    isListening,
+    transcript,
+    startListening,
+    stopListening,
     isSupported,
-    setTranscript 
+    setTranscript,
+    resetTranscript
   };
 }

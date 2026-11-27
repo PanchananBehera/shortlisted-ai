@@ -65,6 +65,7 @@ const ErrorReportsAdmin = () => {
   
   // ✅ State
   const [reports, setReports] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, pages: 0 });
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -141,6 +142,9 @@ const ErrorReportsAdmin = () => {
       
       if (reportsRes.data.success) {
         setReports(reportsRes.data.data.reports);
+        if (reportsRes.data.data.pagination) {
+          setPagination(reportsRes.data.data.pagination);
+        }
       }
       if (statsRes.data.success) {
         setStats(statsRes.data.data);
@@ -154,12 +158,14 @@ const ErrorReportsAdmin = () => {
     }
   };
 
-  // ✅ Initial fetch + filter changes
+  // ✅ Initial fetch + filter changes (debounced for search)
   useEffect(() => {
-    if (isAdmin) {
+    if (!isAdmin) return;
+    const timer = setTimeout(() => {
       fetchData();
-    }
-  }, [filters.page, filters.limit, isAdmin]);
+    }, filters.search ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [filters.page, filters.limit, filters.status, filters.severity, filters.type, filters.search, filters.dateRange, isAdmin]);
 
   // ✅ Update report status
   const updateReportStatus = async (reportId, newStatus) => {
@@ -271,17 +277,17 @@ const ErrorReportsAdmin = () => {
   // ✅ Loading state
   if (loading && !reports.length) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+      <div className="min-h-screen bg-gray-50 dark:bg-slate-950 flex items-center justify-center transition-colors">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-4 border-purple-500 border-t-transparent mx-auto mb-4" />
-          <p className="text-slate-400">Loading error reports...</p>
+          <p className="text-gray-600 dark:text-slate-400">Loading error reports...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white">
+    <div className="min-h-screen bg-gray-50 dark:bg-gradient-to-br dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-gray-900 dark:text-white transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
         
         {/* Header */}
@@ -290,10 +296,10 @@ const ErrorReportsAdmin = () => {
             {/* ✅ Styled Logo Icon */}
             <Icons.ErrorReportsLogo />
             <div>
-              <h1 className="text-3xl font-bold bg-gradient-to-r from-rose-400 via-orange-400 to-amber-400 bg-clip-text text-transparent">
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 dark:from-rose-400 dark:via-orange-400 dark:to-amber-400 bg-clip-text text-transparent">
                 Error Reports Dashboard
               </h1>
-              <p className="text-slate-400 mt-1">
+              <p className="text-gray-600 dark:text-slate-400 mt-1">
                 Monitor, triage, and resolve user-reported issues
               </p>
             </div>
@@ -302,17 +308,17 @@ const ErrorReportsAdmin = () => {
             <button
               onClick={fetchData}
               disabled={loading}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-sm font-medium transition flex items-center gap-2 disabled:opacity-50"
+              className="px-4 py-2 bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-white rounded-xl text-sm font-medium transition flex items-center gap-2 disabled:opacity-50 shadow-sm"
             >
               <Icons.Refresh />
               {loading ? 'Refreshing...' : 'Refresh'}
             </button>
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 ${
+              className={`px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 shadow-sm ${
                 showFilters 
                   ? 'bg-purple-600 text-white' 
-                  : 'bg-slate-800 hover:bg-slate-700 border border-slate-700'
+                  : 'bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-white'
               }`}
             >
               <Icons.Filter />
@@ -324,36 +330,36 @@ const ErrorReportsAdmin = () => {
         {/* Stats Cards */}
         {dashboardStats && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-slate-900/50 border border-slate-800 p-4 rounded-xl">
-              <div className="text-3xl font-bold text-white">{dashboardStats.total}</div>
-              <div className="text-xs text-slate-400">Total Reports</div>
+            <div className="bg-white dark:bg-slate-900/50 border border-gray-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+              <div className="text-3xl font-bold text-gray-900 dark:text-white">{dashboardStats.total}</div>
+              <div className="text-xs text-gray-500 dark:text-slate-400">Total Reports</div>
             </div>
-            <div className="bg-slate-900/50 border border-slate-800 p-4 rounded-xl">
-              <div className="text-3xl font-bold text-blue-400">{dashboardStats.new24h}</div>
-              <div className="text-xs text-slate-400">New (24h)</div>
+            <div className="bg-white dark:bg-slate-900/50 border border-gray-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+              <div className="text-3xl font-bold text-blue-600 dark:text-blue-400">{dashboardStats.new24h}</div>
+              <div className="text-xs text-gray-500 dark:text-slate-400">New (24h)</div>
             </div>
-            <div className="bg-slate-900/50 border border-slate-800 p-4 rounded-xl">
-              <div className="text-3xl font-bold text-rose-400">{dashboardStats.critical}</div>
-              <div className="text-xs text-slate-400">Critical</div>
+            <div className="bg-white dark:bg-slate-900/50 border border-gray-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+              <div className="text-3xl font-bold text-rose-600 dark:text-rose-400">{dashboardStats.critical}</div>
+              <div className="text-xs text-gray-500 dark:text-slate-400">Critical</div>
             </div>
-            <div className="bg-slate-900/50 border border-slate-800 p-4 rounded-xl">
-              <div className="text-3xl font-bold text-amber-400">{dashboardStats.high}</div>
-              <div className="text-xs text-slate-400">High Priority</div>
+            <div className="bg-white dark:bg-slate-900/50 border border-gray-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+              <div className="text-3xl font-bold text-amber-600 dark:text-amber-400">{dashboardStats.high}</div>
+              <div className="text-xs text-gray-500 dark:text-slate-400">High Priority</div>
             </div>
           </div>
         )}
 
         {/* Top Error Alert */}
         {dashboardStats?.topError && (
-          <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-4 flex items-start gap-3">
-            <Icons.Alert />
+          <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl p-4 flex items-start gap-3">
+            <span className="text-rose-600 dark:text-rose-400"><Icons.Alert /></span>
             <div className="flex-1">
-              <p className="font-semibold text-rose-400">Most Frequent Error</p>
-              <p className="text-sm text-slate-300 mt-1">
+              <p className="font-semibold text-rose-700 dark:text-rose-400">Most Frequent Error</p>
+              <p className="text-sm text-gray-700 dark:text-slate-300 mt-1">
                 <strong>{errorTypeLabels[dashboardStats.topError.type] || dashboardStats.topError.type}</strong>
                 {' • '}Reported {dashboardStats.topError.count} times in 7 days
               </p>
-              <p className="text-xs text-slate-400 mt-1 truncate">
+              <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 truncate">
                 {dashboardStats.topError.message}
               </p>
             </div>
@@ -361,7 +367,7 @@ const ErrorReportsAdmin = () => {
               onClick={() => {
                 setFilters(prev => ({ ...prev, search: dashboardStats.topError.fingerprint, page: 1 }));
               }}
-              className="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg text-xs transition"
+              className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-medium transition"
             >
               View All →
             </button>
@@ -370,20 +376,20 @@ const ErrorReportsAdmin = () => {
 
         {/* Filters Panel (Collapsible) */}
         {showFilters && (
-          <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-4 space-y-4 animate-fade-in">
+          <div className="bg-white dark:bg-slate-900/50 border border-gray-200 dark:border-slate-800 rounded-xl p-4 space-y-4 animate-fade-in shadow-sm">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Search */}
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Search</label>
+                <label className="block text-xs text-gray-500 dark:text-slate-400 mb-1">Search</label>
                 <div className="relative">
                   <input
                     type="text"
                     placeholder="Search message, file, role..."
                     value={filters.search}
                     onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value, page: 1 }))}
-                    className="w-full px-3 py-2 pl-9 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    className="w-full px-3 py-2 pl-9 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                   />
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500">
                     <Icons.Search />
                   </span>
                 </div>
@@ -391,11 +397,11 @@ const ErrorReportsAdmin = () => {
               
               {/* Status Filter */}
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Status</label>
+                <label className="block text-xs text-gray-500 dark:text-slate-400 mb-1">Status</label>
                 <select
                   value={filters.status}
                   onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value, page: 1 }))}
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500"
                 >
                   {statusOptions.map(opt => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -405,11 +411,11 @@ const ErrorReportsAdmin = () => {
               
               {/* Severity Filter */}
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Severity</label>
+                <label className="block text-xs text-gray-500 dark:text-slate-400 mb-1">Severity</label>
                 <select
                   value={filters.severity}
                   onChange={(e) => setFilters(prev => ({ ...prev, severity: e.target.value, page: 1 }))}
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500"
                 >
                   {severityOptions.map(opt => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -419,11 +425,11 @@ const ErrorReportsAdmin = () => {
               
               {/* Type Filter */}
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Error Type</label>
+                <label className="block text-xs text-gray-500 dark:text-slate-400 mb-1">Error Type</label>
                 <select
                   value={filters.type}
                   onChange={(e) => setFilters(prev => ({ ...prev, type: e.target.value, page: 1 }))}
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500"
                 >
                   {typeOptions.map(opt => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -433,7 +439,7 @@ const ErrorReportsAdmin = () => {
             </div>
             
             {/* Date Range & Reset */}
-            <div className="flex flex-wrap gap-3 items-center pt-2 border-t border-slate-800">
+            <div className="flex flex-wrap gap-3 items-center pt-2 border-t border-gray-200 dark:border-slate-800">
               <div className="flex gap-1">
                 {['24h', '7d', '30d', 'all'].map(range => (
                   <button
@@ -442,7 +448,7 @@ const ErrorReportsAdmin = () => {
                     className={`px-3 py-1.5 text-xs rounded-lg transition ${
                       filters.dateRange === range
                         ? 'bg-purple-600 text-white'
-                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                     }`}
                   >
                     {range === 'all' ? 'All Time' : `Last ${range}`}
@@ -453,7 +459,7 @@ const ErrorReportsAdmin = () => {
                 onClick={() => setFilters({
                   page: 1, limit: 20, status: '', severity: '', type: '', search: '', dateRange: '7d'
                 })}
-                className="text-xs text-slate-400 hover:text-white transition"
+                className="text-xs text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-white transition"
               >
                 Reset Filters
               </button>
@@ -463,27 +469,27 @@ const ErrorReportsAdmin = () => {
 
         {/* Error Message */}
         {error && (
-          <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-4 text-rose-300">
+          <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl p-4 text-rose-700 dark:text-rose-300">
             ⚠️ {error}
           </div>
         )}
 
         {/* Reports Table */}
-        <div className="bg-slate-900/50 border border-slate-800 rounded-xl overflow-hidden">
+        <div className="bg-white dark:bg-slate-900/50 border border-gray-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
           {/* Table Header */}
-          <div className="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
-            <h3 className="font-semibold text-white">
+          <div className="px-6 py-4 border-b border-gray-200 dark:border-slate-800 flex justify-between items-center">
+            <h3 className="font-semibold text-gray-900 dark:text-white">
               Error Reports 
-              <span className="text-slate-400 text-sm font-normal ml-2">
+              <span className="text-gray-500 dark:text-slate-400 text-sm font-normal ml-2">
                 ({reports.length} shown)
               </span>
             </h3>
-            <div className="flex items-center gap-2 text-sm text-slate-400">
+            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-slate-400">
               <span>Per page:</span>
               <select
                 value={filters.limit}
                 onChange={(e) => setFilters(prev => ({ ...prev, limit: Number(e.target.value), page: 1 }))}
-                className="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white text-sm"
+                className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded px-2 py-1 text-gray-900 dark:text-white text-sm"
               >
                 {[10, 20, 50, 100].map(n => (
                   <option key={n} value={n}>{n}</option>
@@ -495,7 +501,7 @@ const ErrorReportsAdmin = () => {
           {/* Table Content */}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-800/50 text-slate-300">
+              <thead className="bg-gray-100 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300">
                 <tr>
                   <th className="px-6 py-3 text-left font-medium">Time</th>
                   <th className="px-6 py-3 text-left font-medium">Type</th>
@@ -506,10 +512,10 @@ const ErrorReportsAdmin = () => {
                   <th className="px-6 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-gray-200 dark:divide-slate-800">
                 {reports.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="px-6 py-12 text-center text-slate-400">
+                    <td colSpan="7" className="px-6 py-12 text-center text-gray-500 dark:text-slate-400">
                       {filters.search || filters.status || filters.severity || filters.type
                         ? 'No reports match your filters'
                         : 'No error reports yet'}
@@ -519,31 +525,31 @@ const ErrorReportsAdmin = () => {
                   reports.map((report) => (
                     <tr 
                       key={report._id}
-                      className={`hover:bg-slate-800/30 transition cursor-pointer ${
-                        selectedReport?._id === report._id ? 'bg-purple-500/10' : ''
+                      className={`hover:bg-gray-50 dark:hover:bg-slate-800/30 transition cursor-pointer ${
+                        selectedReport?._id === report._id ? 'bg-purple-50 dark:bg-purple-500/10' : ''
                       }`}
                       onClick={() => setSelectedReport(selectedReport?._id === report._id ? null : report)}
                     >
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-white">{formatDate(report.createdAt)}</div>
-                        <div className="text-xs text-slate-500">{formatAge(report.createdAt)}</div>
+                        <div className="text-gray-900 dark:text-white">{formatDate(report.createdAt)}</div>
+                        <div className="text-xs text-gray-500 dark:text-slate-500">{formatAge(report.createdAt)}</div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className="text-white font-medium">
+                        <span className="text-gray-900 dark:text-white font-medium">
                           {errorTypeLabels[report.type] || report.type}
                         </span>
                         {report.count > 1 && (
-                          <span className="ml-2 px-2 py-0.5 bg-slate-700 text-slate-300 text-xs rounded-full">
+                          <span className="ml-2 px-2 py-0.5 bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-300 text-xs rounded-full">
                             ×{report.count}
                           </span>
                         )}
                       </td>
                       <td className="px-6 py-4 max-w-xs">
-                        <p className="text-slate-300 truncate" title={report.message}>
+                        <p className="text-gray-700 dark:text-slate-300 truncate" title={report.message}>
                           {report.message}
                         </p>
                         {report.context?.fileName && (
-                          <p className="text-xs text-slate-500 mt-1 truncate">
+                          <p className="text-xs text-gray-500 dark:text-slate-500 mt-1 truncate">
                             📄 {report.context.fileName}
                           </p>
                         )}
@@ -551,15 +557,15 @@ const ErrorReportsAdmin = () => {
                       <td className="px-6 py-4">
                         {report.user?.email ? (
                           <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full bg-purple-500/20 text-purple-300 flex items-center justify-center text-xs font-medium">
+                            <div className="w-6 h-6 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 flex items-center justify-center text-xs font-medium">
                               {report.user.email.charAt(0).toUpperCase()}
                             </div>
-                            <span className="text-slate-300 text-xs" title={report.user.email}>
+                            <span className="text-gray-700 dark:text-slate-300 text-xs" title={report.user.email}>
                               {report.user.email.split('@')[0]}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-slate-500 text-xs">Anonymous</span>
+                          <span className="text-gray-400 dark:text-slate-500 text-xs">Anonymous</span>
                         )}
                       </td>
                       <td className="px-6 py-4">
@@ -582,7 +588,7 @@ const ErrorReportsAdmin = () => {
                                 updateReportStatus(report._id, 'acknowledged');
                               }}
                               disabled={updatingId === report._id}
-                              className="p-1.5 text-purple-400 hover:text-purple-300 hover:bg-purple-500/20 rounded transition disabled:opacity-50"
+                              className="p-1.5 text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-500/20 rounded transition disabled:opacity-50"
                               title="Mark as acknowledged"
                             >
                               <Icons.Eye />
@@ -595,7 +601,7 @@ const ErrorReportsAdmin = () => {
                                 updateReportStatus(report._id, 'resolved');
                               }}
                               disabled={updatingId === report._id}
-                              className="p-1.5 text-green-400 hover:text-green-300 hover:bg-green-500/20 rounded transition disabled:opacity-50"
+                              className="p-1.5 text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-500/20 rounded transition disabled:opacity-50"
                               title="Mark as resolved"
                             >
                               <Icons.Check />
@@ -609,8 +615,8 @@ const ErrorReportsAdmin = () => {
                             }}
                             className={`p-1.5 rounded transition ${
                               selectedReport?._id === report._id 
-                                ? 'text-purple-400 bg-purple-500/20' 
-                                : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                                ? 'text-purple-600 dark:text-purple-400 bg-purple-100 dark:bg-purple-500/20' 
+                                : 'text-gray-400 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700'
                             }`}
                             title={selectedReport?._id === report._id ? 'Collapse details' : 'Expand details'}
                           >
@@ -627,39 +633,39 @@ const ErrorReportsAdmin = () => {
           
           {/* Expanded Report Details */}
           {selectedReport && (
-            <div className="px-6 py-4 bg-slate-800/30 border-t border-slate-700 animate-fade-in">
+            <div className="px-6 py-4 bg-gray-50 dark:bg-slate-800/30 border-t border-gray-200 dark:border-slate-700 animate-fade-in">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left: Error Details */}
                 <div className="space-y-4">
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-300 mb-2">Full Message</h4>
-                    <p className="text-slate-200 text-sm bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                    <h4 className="text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Full Message</h4>
+                    <p className="text-gray-800 dark:text-slate-200 text-sm bg-white dark:bg-slate-900/50 p-3 rounded-lg border border-gray-200 dark:border-slate-700">
                       {selectedReport.message}
                     </p>
                   </div>
                   
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-300 mb-2">Context</h4>
+                    <h4 className="text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Context</h4>
                     <div className="text-xs space-y-1.5">
                       {selectedReport.context?.targetRole && (
-                        <p><span className="text-slate-500">Target Role:</span> <span className="text-slate-300">{selectedReport.context.targetRole}</span></p>
+                        <p><span className="text-gray-500 dark:text-slate-500">Target Role:</span> <span className="text-gray-800 dark:text-slate-300">{selectedReport.context.targetRole}</span></p>
                       )}
                       {selectedReport.context?.fileType && (
-                        <p><span className="text-slate-500">File Type:</span> <span className="text-slate-300">{selectedReport.context.fileType}</span></p>
+                        <p><span className="text-gray-500 dark:text-slate-500">File Type:</span> <span className="text-gray-800 dark:text-slate-300">{selectedReport.context.fileType}</span></p>
                       )}
                       {selectedReport.context?.fileSize && (
-                        <p><span className="text-slate-500">File Size:</span> <span className="text-slate-300">{(selectedReport.context.fileSize / 1024).toFixed(1)} KB</span></p>
+                        <p><span className="text-gray-500 dark:text-slate-500">File Size:</span> <span className="text-gray-800 dark:text-slate-300">{(selectedReport.context.fileSize / 1024).toFixed(1)} KB</span></p>
                       )}
                       {selectedReport.context?.statusCode && (
-                        <p><span className="text-slate-500">HTTP Status:</span> <span className="text-amber-400">{selectedReport.context.statusCode}</span></p>
+                        <p><span className="text-gray-500 dark:text-slate-500">HTTP Status:</span> <span className="text-amber-600 dark:text-amber-400">{selectedReport.context.statusCode}</span></p>
                       )}
                       {selectedReport.context?.path && (
-                        <p><span className="text-slate-500">Path:</span> <span className="text-slate-300 font-mono text-[11px]">{selectedReport.context.path}</span></p>
+                        <p><span className="text-gray-500 dark:text-slate-500">Path:</span> <span className="text-gray-800 dark:text-slate-300 font-mono text-[11px]">{selectedReport.context.path}</span></p>
                       )}
                       {selectedReport.context?.userAgent && (
                         <details className="mt-2">
-                          <summary className="text-slate-500 cursor-pointer hover:text-slate-300">User Agent</summary>
-                          <p className="mt-1 text-[11px] text-slate-400 font-mono break-all bg-slate-900/50 p-2 rounded">
+                          <summary className="text-gray-500 dark:text-slate-500 cursor-pointer hover:text-gray-700 dark:hover:text-slate-300">User Agent</summary>
+                          <p className="mt-1 text-[11px] text-gray-600 dark:text-slate-400 font-mono break-all bg-white dark:bg-slate-900/50 p-2 rounded border border-gray-200 dark:border-transparent">
                             {selectedReport.context.userAgent}
                           </p>
                         </details>
@@ -671,14 +677,14 @@ const ErrorReportsAdmin = () => {
                 {/* Right: Actions & Metadata */}
                 <div className="space-y-4">
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-300 mb-2">Report Metadata</h4>
-                    <div className="text-xs space-y-1.5 text-slate-400">
-                      <p><span className="text-slate-500">Report ID:</span> <span className="font-mono text-[11px]">{selectedReport._id}</span></p>
-                      <p><span className="text-slate-500">Fingerprint:</span> <span className="font-mono text-[11px]">{selectedReport.fingerprint}</span></p>
-                      <p><span className="text-slate-500">First Reported:</span> {formatDate(selectedReport.createdAt)}</p>
-                      <p><span className="text-slate-500">Last Updated:</span> {formatDate(selectedReport.updatedAt)}</p>
+                    <h4 className="text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Report Metadata</h4>
+                    <div className="text-xs space-y-1.5 text-gray-600 dark:text-slate-400">
+                      <p><span className="text-gray-500 dark:text-slate-500">Report ID:</span> <span className="font-mono text-[11px]">{selectedReport._id}</span></p>
+                      <p><span className="text-gray-500 dark:text-slate-500">Fingerprint:</span> <span className="font-mono text-[11px]">{selectedReport.fingerprint}</span></p>
+                      <p><span className="text-gray-500 dark:text-slate-500">First Reported:</span> {formatDate(selectedReport.createdAt)}</p>
+                      <p><span className="text-gray-500 dark:text-slate-500">Last Updated:</span> {formatDate(selectedReport.updatedAt)}</p>
                       {selectedReport.resolution && (
-                        <p><span className="text-slate-500">Resolution:</span> <span className="text-green-400">{selectedReport.resolution}</span></p>
+                        <p><span className="text-gray-500 dark:text-slate-500">Resolution:</span> <span className="text-green-600 dark:text-green-400">{selectedReport.resolution}</span></p>
                       )}
                     </div>
                   </div>
@@ -686,21 +692,21 @@ const ErrorReportsAdmin = () => {
                   <div className="flex flex-wrap gap-2 pt-2">
                     <button
                       onClick={() => copyToClipboard(selectedReport.fingerprint, 'Fingerprint')}
-                      className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs rounded-lg transition flex items-center gap-1"
+                      className="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-gray-800 dark:text-slate-200 text-xs rounded-lg transition flex items-center gap-1"
                     >
                       📋 Copy Fingerprint
                     </button>
                     <button
                       onClick={() => copyToClipboard(JSON.stringify(selectedReport.context, null, 2), 'Context JSON')}
-                      className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs rounded-lg transition flex items-center gap-1"
+                      className="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-gray-800 dark:text-slate-200 text-xs rounded-lg transition flex items-center gap-1"
                     >
-                       Copy Context
+                      📋 Copy Context
                     </button>
                     {selectedReport.status !== 'dismissed' && (
                       <button
                         onClick={() => updateReportStatus(selectedReport._id, 'dismissed')}
                         disabled={updatingId === selectedReport._id}
-                        className="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-xs rounded-lg transition flex items-center gap-1 disabled:opacity-50"
+                        className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-700 dark:text-rose-300 text-xs rounded-lg transition flex items-center gap-1 disabled:opacity-50"
                       >
                         <Icons.X /> Dismiss
                       </button>
@@ -713,22 +719,22 @@ const ErrorReportsAdmin = () => {
           
           {/* Pagination */}
           {reports.length > 0 && (
-            <div className="px-6 py-4 border-t border-slate-800 flex justify-between items-center">
-              <p className="text-sm text-slate-400">
-                Page {filters.page} of {Math.ceil((stats?.pagination?.total || 0) / filters.limit)}
+            <div className="px-6 py-4 border-t border-gray-200 dark:border-slate-800 flex justify-between items-center">
+              <p className="text-sm text-gray-600 dark:text-slate-400">
+                Page {filters.page} of {Math.max(1, Math.ceil((pagination.total || reports.length) / filters.limit))}
               </p>
               <div className="flex gap-2">
                 <button
                   onClick={() => setFilters(prev => ({ ...prev, page: Math.max(1, prev.page - 1) }))}
                   disabled={filters.page === 1}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-sm transition"
+                  className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-sm transition"
                 >
                   ← Previous
                 </button>
                 <button
                   onClick={() => setFilters(prev => ({ ...prev, page: prev.page + 1 }))}
-                  disabled={filters.page * filters.limit >= (stats?.pagination?.total || 0)}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-sm transition"
+                  disabled={filters.page * filters.limit >= (pagination.total || 0)}
+                  className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-sm transition"
                 >
                   Next →
                 </button>

@@ -18,6 +18,7 @@ const errorReportSchema = new mongoose.Schema({
       'quota_exceeded',
       'network_error',
       'unauthorized',
+      'server_error',
       'generic'
     ],
     index: true
@@ -88,6 +89,12 @@ const errorReportSchema = new mongoose.Schema({
     type: String,
     index: true,
     description: 'Hash of type+message+context for deduplication'
+  },
+
+  // 📝 Admin resolution note
+  resolution: {
+    type: String,
+    maxlength: 500
   }
   
 }, {

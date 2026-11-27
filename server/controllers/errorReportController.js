@@ -99,6 +99,7 @@ export const getErrorReports = async (req, res) => {
       severity, 
       type, 
       search,
+      dateRange,
       startDate,
       endDate
     } = req.query;
@@ -109,17 +110,27 @@ export const getErrorReports = async (req, res) => {
     if (severity) filter.severity = severity;
     if (type) filter.type = type;
     
-    // Date range filter
-    if (startDate || endDate) {
+    // Date range filter (supports dateRange shorthand or explicit startDate/endDate)
+    if (dateRange && dateRange !== 'all') {
+      const rangeMs = {
+        '24h': 24 * 60 * 60 * 1000,
+        '7d': 7 * 24 * 60 * 60 * 1000,
+        '30d': 30 * 24 * 60 * 60 * 1000
+      }[dateRange];
+      if (rangeMs) {
+        filter.createdAt = { $gte: new Date(Date.now() - rangeMs) };
+      }
+    } else if (startDate || endDate) {
       filter.createdAt = {};
       if (startDate) filter.createdAt.$gte = new Date(startDate);
       if (endDate) filter.createdAt.$lte = new Date(endDate);
     }
     
-    // Text search across message and context
+    // Text search across message, context, and fingerprint
     if (search) {
       filter.$or = [
         { message: { $regex: search, $options: 'i' } },
+        { fingerprint: { $regex: search, $options: 'i' } },
         { 'context.fileName': { $regex: search, $options: 'i' } },
         { 'context.targetRole': { $regex: search, $options: 'i' } }
       ];
