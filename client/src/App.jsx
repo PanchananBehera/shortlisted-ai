@@ -1,6 +1,7 @@
 // src/App.jsx - PRODUCTION READY with Mobile Navigation & Theme Support
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import api from './utils/axios';
 
 // ✅ Context Providers
 import { AuthProvider } from './context/AuthContext';
@@ -30,6 +31,11 @@ import MockInterview from './pages/MockInterview';
 import PacoBoard from './pages/PacoBoard';
 
 function App() {
+  // Silently wake up the backend on initial load so login/signup feel faster
+  useEffect(() => {
+    api.get('/health', { skipAutoReport: true }).catch(() => {});
+  }, []);
+
   return (
     <Router>
       <ThemeProvider> {/* ✅ Wrap with ThemeProvider FIRST */}
