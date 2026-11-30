@@ -4,11 +4,13 @@ import { AIAvatar } from './AIAvatar';
 
 export default function InterviewScene({ avatarState }) {
   return (
-    <div className="w-full h-96 bg-gradient-to-b from-gray-900 to-black rounded-xl overflow-hidden shadow-2xl border border-gray-700">
+    // ✅ FIX 1: Changed 'h-96' to 'h-full' so it perfectly fits the mobile container
+    <div className="w-full h-full bg-gradient-to-b from-gray-900 to-black rounded-xl overflow-hidden shadow-2xl border border-gray-700 relative">
       <Canvas 
-        // 🎥 Perfect framing: Centered eye-level camera view
-        camera={{ position: [0, 0.5, 4.5], fov: 50 }} 
         shadows
+        dpr={[1, 2]} // ✅ FIX 2: "Medium-High" Resolution (Crisp on mobile retina screens, fast performance)
+        camera={{ position: [0, 0.5, 6], fov: 55 }} // ✅ FIX 3: Pulled back camera + wider angle to prevent cutoff
+        gl={{ antialias: true, alpha: true }}
       >
         {/* 💡 Brighter, Multi-Directional Lighting */}
         <ambientLight intensity={1.0} />

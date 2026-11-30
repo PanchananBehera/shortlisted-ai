@@ -48,7 +48,7 @@ export default function MockInterview() {
   const [feedbackData, setFeedbackData] = useState(null);
   const [activeAccordion, setActiveAccordion] = useState(null);
 
-  // ✅ NEW: Resume Upload State
+  // Resume Upload State
   const [resumeFile, setResumeFile] = useState(null);
   const [resumeText, setResumeText] = useState('');
   const [resumeFileName, setResumeFileName] = useState('');
@@ -132,7 +132,7 @@ export default function MockInterview() {
     }
   }, [user?.token, interviewStage]);
 
-  // ✅ FIX 2: Resume Upload Handler
+  // Resume Upload Handler
   const handleResumeUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -162,7 +162,7 @@ export default function MockInterview() {
     }
   };
 
-  // ✅ FIX 1: Download Recording Locally
+  // Download Recording Locally
   const downloadRecordingLocally = () => {
     if (!audioBlob) {
       console.warn('No audio blob available for download');
@@ -357,8 +357,8 @@ export default function MockInterview() {
     const updatedConversation = [...conversation, { role: 'user', content: userResponse }];
     setConversation(updatedConversation);
     setUserAnswer('');
-    resetTranscript(); // ✅ Clear accumulated speech text so next mic session starts fresh
-    if (isListening) stopListening(); // Stop mic if still on
+    resetTranscript();
+    if (isListening) stopListening();
     setIsLoading(true);
     setInterviewStage('processing');
     setAvatarState('thinking');
@@ -371,7 +371,7 @@ export default function MockInterview() {
           jobDescription: jobDescription,
           dreamCompany: dreamCompany,
           experienceLevel: experienceLevel,
-          resumeText: resumeText // ✅ Pass resume text to AI
+          resumeText: resumeText
         });
 
         if (evalRes.data.success) {
@@ -419,7 +419,6 @@ export default function MockInterview() {
               refreshProgress();
             }
             
-            // ✅ FIX 1: Upload audio to backend
             if (audioBlob && sessionId && saveRes.data.session?._id) {
               try {
                 const formData = new FormData();
@@ -441,7 +440,6 @@ export default function MockInterview() {
               }
             }
 
-            // ✅ FIX 1: Download recording locally
             setTimeout(() => {
               downloadRecordingLocally();
             }, 1000);
@@ -459,7 +457,7 @@ export default function MockInterview() {
           jobDescription: jobDescription,
           dreamCompany: dreamCompany,
           experienceLevel: experienceLevel,
-          resumeText: resumeText, // ✅ Pass resume text to AI
+          resumeText: resumeText,
           difficulty: currentDifficulty,
         });
 
@@ -516,8 +514,8 @@ export default function MockInterview() {
   const handleMicToggle = () => {
     if (isListening) {
       stopListening();
-      setUserAnswer('');   // ✅ Clear input when mic is manually turned off
-      resetTranscript();   // ✅ Reset accumulated speech text
+      setUserAnswer('');
+      resetTranscript();
     } else {
       startListening();
     }
@@ -583,9 +581,17 @@ export default function MockInterview() {
           
           {/* Left: Avatar + Status */}
           <div className="space-y-3 lg:sticky lg:top-20">
-            {/* Avatar Container */}
-            <div className={`h-48 sm:h-64 md:h-80 lg:h-96 ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} rounded-xl overflow-hidden border`}>
-              <InterviewScene avatarState={avatarState} />
+            {/* ✅ FIXED: Avatar Container - balanced medium size on mobile */}
+            <div className={`relative ${
+              isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'
+            } rounded-xl overflow-hidden border`}>
+              {/* Mobile: compact height, Desktop: larger (unchanged) */}
+              <div className="h-56 sm:h-64 md:h-80 lg:h-96 w-full flex items-center justify-center">
+                <InterviewScene avatarState={avatarState} />
+              </div>
+
+              {/* Mobile: subtle gradient blend at bottom */}
+              <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-black/20 to-transparent pointer-events-none md:hidden" />
             </div>
             
             {/* Status Bar */}
@@ -659,7 +665,7 @@ export default function MockInterview() {
                     />
                   </div>
 
-                  {/* ✅ FIX 2: Resume Upload */}
+                  {/* Resume Upload */}
                   <div className="space-y-1.5">
                     <label className={`block text-xs font-bold uppercase tracking-wider text-green-400`}>Upload Resume (Optional)</label>
                     <div className="flex items-center gap-3">
@@ -910,7 +916,7 @@ export default function MockInterview() {
                     </p>
                   </div>
 
-                  {/* ✅ FIX 1: Download Recording Button */}
+                  {/* Download Recording Button */}
                   {audioBlob && (
                     <button
                       onClick={downloadRecordingLocally}
