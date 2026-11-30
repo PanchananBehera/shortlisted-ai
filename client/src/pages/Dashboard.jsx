@@ -25,6 +25,7 @@ const Dashboard = () => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
+      setErrorObj(null);
       const result = await analyticsService.getDashboardStats();
       // Ensure we always have a valid data shape even if API returns partial data
       setData({
@@ -73,6 +74,18 @@ const Dashboard = () => {
           <span>+ Add Application</span>
         </Link>
       </div>
+
+      {errorObj && (
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 px-4 py-3 rounded-xl flex items-center justify-between text-sm">
+          <span>Unable to load latest dashboard data: {errorObj}</span>
+          <button
+            onClick={fetchDashboardData}
+            className="ml-4 px-3 py-1 bg-red-100 dark:bg-red-800/40 hover:bg-red-200 dark:hover:bg-red-800/60 rounded-lg font-medium transition"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -185,7 +198,9 @@ const Dashboard = () => {
                     <td className="py-4">
                       <StatusBadge status={app.status} />
                     </td>
-                    <td className="py-4 text-sm text-gray-500">{new Date(app.dateApplied).toLocaleDateString()}</td>
+                    <td className="py-4 text-sm text-gray-500">
+                      {app.dateApplied ? new Date(app.dateApplied).toLocaleDateString() : '—'}
+                    </td>
                     <td className="py-4">
                       <Link to={`/applications/${app._id}`} className="text-green-500 hover:text-green-600 inline-block">
                         <ChevronRight className="w-5 h-5" />
@@ -250,25 +265,46 @@ const MyAIActivity = () => {
 
   useEffect(() => {
     api.get('/admin/usage/my-activity')
-      .then(res => setActivity(res.data.logs))
+      .then(res => setActivity(res.data?.logs || []))
       .catch(console.error);
   }, []);
 
+  const getFeatureLabel = (log) => {
+    if (log.companyName) return log.companyName;
+    if (log.jobRole) return log.jobRole;
+    if (log.featureUsed === 'cover-letter') return 'Cover Letter';
+    if (log.featureUsed === 'resume-analysis') return 'Resume Analysis';
+    if (log.featureUsed === 'interview-qa') return 'Interview Q&A';
+    return 'AI Activity';
+  };
+
+  const getFeatureIcon = (featureUsed) => {
+    if (featureUsed === 'cover-letter') return '✍️';
+    if (featureUsed === 'resume-analysis') return '📄';
+    return '🎯';
+  };
+
   return (
-    <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
+    <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 h-full">
       <h3 className="font-semibold mb-4 dark:text-white">🤖 Your AI Usage</h3>
-      <ul className="space-y-3">
-        {activity.map(log => (
-          <li key={log._id} className="flex justify-between text-sm">
-            <span className="text-gray-900 dark:text-gray-200">
-              {log.featureUsed === 'cover-letter' ? '✍️' : '🎯'} {log.companyName}
-            </span>
-            <span className="text-gray-500 dark:text-gray-400">
-              {new Date(log.createdAt).toLocaleDateString()}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {activity.length > 0 ? (
+        <ul className="space-y-3">
+          {activity.map(log => (
+            <li key={log._id} className="flex justify-between text-sm gap-2">
+              <span className="text-gray-900 dark:text-gray-200 truncate">
+                {getFeatureIcon(log.featureUsed)} {getFeatureLabel(log)}
+              </span>
+              <span className="text-gray-500 dark:text-gray-400 shrink-0">
+                {log.createdAt ? new Date(log.createdAt).toLocaleDateString() : '—'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex items-center justify-center py-8 text-center text-sm text-gray-400">
+          <p>No AI usage yet. Try Resume Analyzer or Mock Interview! ✨</p>
+        </div>
+      )}
     </div>
   );
 };

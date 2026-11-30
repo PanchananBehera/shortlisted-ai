@@ -37,7 +37,7 @@ function App() {
           <RealTimeProvider>
             {/* ✅ MOBILE NAV PADDING FIX: pb-20 for bottom nav space, md:pb-0 for desktop */}
             {/* ✅ Global bg + transition handled here */}
-            <div className="min-h-screen bg-gray-50 dark:bg-slate-950 pb-20 md:pb-0 transition-colors duration-300">
+            <div className="min-h-screen bg-gray-50 dark:bg-slate-950 pb-20 md:pb-0 transition-colors duration-300 overflow-x-hidden">
               <Routes>
                 {/* ===== PUBLIC ROUTES ===== */}
                 <Route path="/" element={<LandingPage />} />

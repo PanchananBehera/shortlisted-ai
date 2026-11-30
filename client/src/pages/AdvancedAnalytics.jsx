@@ -200,7 +200,9 @@ const AdvancedAnalytics = () => {
 
   const computedAiAnalyses = useMemo(() => {
     const liveCount = recentActivities.filter(a => a.event === 'ai:resume-analysis' || a.event?.includes('resume')).length;
-    const histCount = (data?.activity || []).filter(l => l.featureUsed === 'resume-analyzer' || l.event?.includes('resume')).length;
+    const histCount = (data?.activity || []).filter(
+      l => l.featureUsed === 'resume-analysis' || l.featureUsed === 'resume-analyzer' || l.event?.includes('resume')
+    ).length;
     return liveCount + histCount;
   }, [recentActivities, data]);
 

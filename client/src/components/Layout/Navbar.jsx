@@ -52,7 +52,7 @@ const Navbar = () => {
   // Desktop Link Class
   const getLinkClass = (path) => {
     const active = isActive(path);
-    return `px-4 py-2 text-sm font-medium rounded-lg transition flex items-center gap-1 ${
+    return `px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-medium rounded-lg transition flex items-center gap-1 whitespace-nowrap shrink-0 ${
       active 
         ? 'text-green-600 dark:text-green-400 border-b-2 border-green-500 bg-green-50 dark:bg-green-900/20' 
         : 'text-gray-600 dark:text-gray-400 hover:text-green-600 dark:hover:text-green-400'
@@ -64,20 +64,20 @@ const Navbar = () => {
       {/* ===== DESKTOP NAVBAR (Unchanged) ===== */}
       <nav className="hidden md:block bg-white dark:bg-slate-900 border-b border-gray-200/50 dark:border-slate-800 sticky top-0 z-40 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+          <div className="flex justify-between items-center h-16 gap-3">
             
             {/* Logo */}
-            <Link to="/dashboard" className="flex items-center gap-2">
-              <div className="w-10 h-10 bg-green-500 dark:bg-green-600 rounded-xl flex items-center justify-center shadow-md">
-                <span className="text-xl">🌿</span>
+            <Link to="/dashboard" className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+              <div className="w-9 h-9 bg-green-500 dark:bg-green-600 rounded-xl flex items-center justify-center shadow-md shrink-0">
+                <span className="text-lg">🌿</span>
               </div>
-              <span className="font-serif font-bold text-xl text-gray-900 dark:text-white transition-colors">
+              <span className="font-serif font-bold text-lg xl:text-xl text-gray-900 dark:text-white transition-colors">
                 Shortlisted AI
               </span>
             </Link>
 
             {/* Desktop Navigation */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0.5 xl:gap-1 overflow-x-auto hide-scrollbar min-w-0">
               {desktopNavItems.map((item) => (
                 <Link key={item.path} to={item.path} className={getLinkClass(item.path)}>
                   {item.icon} {item.name}
@@ -98,16 +98,16 @@ const Navbar = () => {
             </div>
 
             {/* User Menu + Dark Mode */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
               {user && (
-                <span className="text-sm text-gray-600 dark:text-gray-400 hidden lg:block">
+                <span className="text-xs xl:text-sm text-gray-600 dark:text-gray-400 hidden xl:block">
                   Hi, {(user.fullName || user.name)?.split(' ')[0]}
                 </span>
               )}
               
               <button
                 onClick={toggleTheme}
-                className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition text-gray-600 dark:text-gray-400"
+                className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition text-gray-600 dark:text-gray-400 shrink-0"
               >
                 {isDark ? '☀️' : '🌙'}
               </button>
@@ -115,7 +115,7 @@ const Navbar = () => {
               {/* ✅ Logout Button with Door Emoji */}
               <button
                 onClick={handleLogout}
-                className="px-4 py-2 text-sm font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition flex items-center gap-1"
+                className="px-3 py-2 text-xs xl:text-sm font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition flex items-center gap-1 shrink-0 whitespace-nowrap"
               >
                 🚪 Logout
               </button>
