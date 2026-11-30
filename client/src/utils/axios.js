@@ -19,7 +19,7 @@ const getApiBaseUrl = () => {
   }
   
   // Production fallback (update to your actual backend URL)
-  return 'https://shortlisted-ai-app.onrender.com/api';
+  return 'https://shortlisted-ai-latest.onrender.com/api';
 };
 
 // ✅ Create base axios instance
