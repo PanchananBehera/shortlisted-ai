@@ -20,7 +20,7 @@ const Navbar = () => {
   const desktopNavItems = [
     { name: 'Dashboard', path: '/dashboard', icon: '📊' },
     { name: 'Applications', path: '/applications', icon: '📋' },
-    { name: 'Profile', path: '/profile', icon: '' },
+    { name: 'Profile', path: '/profile', icon: '👤' },
     { name: 'Resume Analyzer', path: '/resume-analyzer', icon: '✨' },
     { name: 'ATS Check', path: '/ats-checker', icon: '🔍' },
     { name: 'Mock Interview', path: '/mock-interview', icon: '🎭' },
